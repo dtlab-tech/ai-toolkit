@@ -29,10 +29,22 @@ function findSectionRange(content, sectionNumber) {
   return { start, end, lines }
 }
 
+// Returns the lines of the FIRST Markdown table inside [start, end): the first contiguous block
+// of lines starting with "|". A second table in the same section (e.g. a "feature.md AC /
+// Requirements AC" mapping table the generator added after the AC table) is never merged in.
+function firstTableLines(lines, start, end) {
+  const block = []
+  for (const l of lines.slice(start, end)) {
+    if (l.trim().startsWith('|')) block.push(l)
+    else if (block.length) break
+  }
+  return block
+}
+
 // Parses the first Markdown table found inside [start, end) into rows, dropping the
 // header row and the "|---|---|" separator row. Returns an array of cell-arrays.
 function parseTableRows(lines, start, end) {
-  const tableLines = lines.slice(start, end).filter(l => l.trim().startsWith('|'))
+  const tableLines = firstTableLines(lines, start, end)
   if (tableLines.length < 2) return []
   return tableLines.slice(2).map(line =>
     line.split('|').map(c => c.trim()).filter((_, i, a) => i > 0 && i < a.length - 1))
@@ -42,7 +54,7 @@ function parseTableRows(lines, start, end) {
 // null if no table is present at all. Companion to parseTableRows, which deliberately discards
 // this same row — UC-02's AC-table header validation (req-skeleton-check.js) needs it back.
 function parseTableHeader(lines, start, end) {
-  const tableLines = lines.slice(start, end).filter(l => l.trim().startsWith('|'))
+  const tableLines = firstTableLines(lines, start, end)
   if (tableLines.length < 1) return null
   return tableLines[0].split('|').map(c => c.trim()).filter((_, i, a) => i > 0 && i < a.length - 1)
 }

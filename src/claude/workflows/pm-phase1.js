@@ -150,7 +150,13 @@ return c.run(meta.name, featureDir, prefix, async () => {
     return { start, end }
   }
   function parseReqTableRows(lines, start, end) {
-    const tableLines = lines.slice(start, end).filter(l => l.trim().startsWith('|'))
+    // First table only: a second table in the same section (e.g. an AC mapping table) must not
+    // be merged in — mirrors req-assembler.js's firstTableLines.
+    const tableLines = []
+    for (const l of lines.slice(start, end)) {
+      if (l.trim().startsWith('|')) tableLines.push(l)
+      else if (tableLines.length) break
+    }
     if (tableLines.length < 2) return []
     return tableLines.slice(2).map(line =>
       line.split('|').map(c => c.trim()).filter((_, i, a) => i > 0 && i < a.length - 1))
