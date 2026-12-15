@@ -108,7 +108,21 @@ function loadRequirements(inputPath) {
 
   const indexPath = path.join(inputPath, 'index.md')
   if (!fs.existsSync(indexPath)) throw new AssemblyError(`missing req/index.md at ${indexPath}`)
-  const indexContent = fs.readFileSync(indexPath, 'utf8')
+  let indexContent = fs.readFileSync(indexPath, 'utf8')
+
+  // traceability.json, when present, is the source of truth for the AC / Business Rules tables:
+  // the Markdown in index.md is regenerated from it here (lazy require: req-traceability.js
+  // itself requires this module).
+  const tracePath = path.join(inputPath, 'traceability.json')
+  if (fs.existsSync(tracePath)) {
+    const { validateTraceabilitySchema, applyTraceability } = require('./req-traceability')
+    let data
+    try { data = JSON.parse(fs.readFileSync(tracePath, 'utf8')) }
+    catch (e) { throw new AssemblyError(`req/traceability.json is not valid JSON: ${e.message}`) }
+    const schemaErrors = validateTraceabilitySchema(data)
+    if (schemaErrors.length) throw new AssemblyError(`req/traceability.json: ${schemaErrors[0].message}`)
+    indexContent = applyTraceability(indexContent, data)
+  }
 
   const ucTable = parseUseCaseIndexTable(indexContent)
   if (ucTable.length === 0) throw new AssemblyError('req/index.md has no rows in its Use Cases index table')
@@ -120,6 +134,20 @@ function loadRequirements(inputPath) {
   })
 
   return spliceSection2(indexContent, ucBlocks.join('\n\n'))
+}
+
+// Exports are assigned BEFORE the CLI block: when this file runs as the entry point, the lazily
+// required req-traceability.js requires it back and must see the complete exports object.
+module.exports = {
+  loadRequirements,
+  parseUseCaseIndexTable,
+  parseAcTable,
+  parseBusinessRulesTable,
+  spliceSection2,
+  findSectionRange,
+  parseTableRows,
+  parseTableHeader,
+  AssemblyError,
 }
 
 if (require.main === module) {
@@ -134,16 +162,4 @@ if (require.main === module) {
     process.stderr.write(`Error: ${err.message}\n`)
     process.exit(err instanceof AssemblyError ? 1 : 2)
   }
-}
-
-module.exports = {
-  loadRequirements,
-  parseUseCaseIndexTable,
-  parseAcTable,
-  parseBusinessRulesTable,
-  spliceSection2,
-  findSectionRange,
-  parseTableRows,
-  parseTableHeader,
-  AssemblyError,
 }
