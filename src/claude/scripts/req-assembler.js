@@ -29,10 +29,22 @@ function findSectionRange(content, sectionNumber) {
   return { start, end, lines }
 }
 
+// Returns the lines of the FIRST Markdown table inside [start, end): the first contiguous block
+// of lines starting with "|". A second table in the same section (e.g. a "feature.md AC /
+// Requirements AC" mapping table the generator added after the AC table) is never merged in.
+function firstTableLines(lines, start, end) {
+  const block = []
+  for (const l of lines.slice(start, end)) {
+    if (l.trim().startsWith('|')) block.push(l)
+    else if (block.length) break
+  }
+  return block
+}
+
 // Parses the first Markdown table found inside [start, end) into rows, dropping the
 // header row and the "|---|---|" separator row. Returns an array of cell-arrays.
 function parseTableRows(lines, start, end) {
-  const tableLines = lines.slice(start, end).filter(l => l.trim().startsWith('|'))
+  const tableLines = firstTableLines(lines, start, end)
   if (tableLines.length < 2) return []
   return tableLines.slice(2).map(line =>
     line.split('|').map(c => c.trim()).filter((_, i, a) => i > 0 && i < a.length - 1))
@@ -42,7 +54,7 @@ function parseTableRows(lines, start, end) {
 // null if no table is present at all. Companion to parseTableRows, which deliberately discards
 // this same row — UC-02's AC-table header validation (req-skeleton-check.js) needs it back.
 function parseTableHeader(lines, start, end) {
-  const tableLines = lines.slice(start, end).filter(l => l.trim().startsWith('|'))
+  const tableLines = firstTableLines(lines, start, end)
   if (tableLines.length < 1) return null
   return tableLines[0].split('|').map(c => c.trim()).filter((_, i, a) => i > 0 && i < a.length - 1)
 }
@@ -96,7 +108,21 @@ function loadRequirements(inputPath) {
 
   const indexPath = path.join(inputPath, 'index.md')
   if (!fs.existsSync(indexPath)) throw new AssemblyError(`missing req/index.md at ${indexPath}`)
-  const indexContent = fs.readFileSync(indexPath, 'utf8')
+  let indexContent = fs.readFileSync(indexPath, 'utf8')
+
+  // traceability.json, when present, is the source of truth for the AC / Business Rules tables:
+  // the Markdown in index.md is regenerated from it here (lazy require: req-traceability.js
+  // itself requires this module).
+  const tracePath = path.join(inputPath, 'traceability.json')
+  if (fs.existsSync(tracePath)) {
+    const { validateTraceabilitySchema, applyTraceability } = require('./req-traceability')
+    let data
+    try { data = JSON.parse(fs.readFileSync(tracePath, 'utf8')) }
+    catch (e) { throw new AssemblyError(`req/traceability.json is not valid JSON: ${e.message}`) }
+    const schemaErrors = validateTraceabilitySchema(data)
+    if (schemaErrors.length) throw new AssemblyError(`req/traceability.json: ${schemaErrors[0].message}`)
+    indexContent = applyTraceability(indexContent, data)
+  }
 
   const ucTable = parseUseCaseIndexTable(indexContent)
   if (ucTable.length === 0) throw new AssemblyError('req/index.md has no rows in its Use Cases index table')
@@ -108,6 +134,20 @@ function loadRequirements(inputPath) {
   })
 
   return spliceSection2(indexContent, ucBlocks.join('\n\n'))
+}
+
+// Exports are assigned BEFORE the CLI block: when this file runs as the entry point, the lazily
+// required req-traceability.js requires it back and must see the complete exports object.
+module.exports = {
+  loadRequirements,
+  parseUseCaseIndexTable,
+  parseAcTable,
+  parseBusinessRulesTable,
+  spliceSection2,
+  findSectionRange,
+  parseTableRows,
+  parseTableHeader,
+  AssemblyError,
 }
 
 if (require.main === module) {
@@ -122,16 +162,4 @@ if (require.main === module) {
     process.stderr.write(`Error: ${err.message}\n`)
     process.exit(err instanceof AssemblyError ? 1 : 2)
   }
-}
-
-module.exports = {
-  loadRequirements,
-  parseUseCaseIndexTable,
-  parseAcTable,
-  parseBusinessRulesTable,
-  spliceSection2,
-  findSectionRange,
-  parseTableRows,
-  parseTableHeader,
-  AssemblyError,
 }

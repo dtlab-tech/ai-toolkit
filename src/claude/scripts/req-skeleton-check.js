@@ -13,6 +13,7 @@
 const fs = require('fs')
 const path = require('path')
 const graphChecks = require('./req-graph-checks')
+const { validateTraceabilitySchema } = require('./req-traceability')
 const { parseUseCaseIndexTable, parseAcTable, parseBusinessRulesTable, findSectionRange, parseTableHeader } = require('./req-assembler')
 
 function main() {
@@ -32,6 +33,7 @@ function main() {
 
   let ucTable, acTable, businessRules
   const acHeaderErrors = []
+  const traceErrors = []
   try {
     ucTable = parseUseCaseIndexTable(indexContent)
     // UC-02: validate the AC table's column header BEFORE parseAcTable's positional destructure
@@ -41,6 +43,18 @@ function main() {
     acHeaderErrors.push(...graphChecks.checkAcTableHeader(parseTableHeader(lines, start, end)))
     acTable = acHeaderErrors.length ? [] : parseAcTable(indexContent)
     businessRules = parseBusinessRulesTable(indexContent)
+    // req/traceability.json, when present next to index.md, is the source of truth: the named
+    // JSON fields replace whatever the Markdown tables above were parsed into.
+    const tracePath = path.join(path.dirname(indexPath), 'traceability.json')
+    if (fs.existsSync(tracePath)) {
+      const data = JSON.parse(fs.readFileSync(tracePath, 'utf8'))
+      traceErrors.push(...validateTraceabilitySchema(data))
+      if (!traceErrors.length) {
+        const refs = (allUcs, ucs) => (allUcs ? 'All UCs' : ucs.join(', '))
+        acTable = data.acceptanceCriteria.map(a => ({ id: a.id, relatedUc: refs(a.allUcs, a.relatedUc) }))
+        businessRules = data.businessRules.map(b => ({ id: b.id, appliesTo: refs(b.allUcs, b.appliesTo) }))
+      }
+    }
   } catch (e) {
     console.log(JSON.stringify({ valid: false, errors: [{ message: `parse failure: ${e.message}` }] }))
     process.exit(2)
@@ -54,6 +68,7 @@ function main() {
 
   const errors = [
     ...acHeaderErrors,
+    ...traceErrors,
     ...graphChecks.checkUniqueUcIds({ ucIds }),
     ...graphChecks.checkUcIdFormat({ ucIds }),
     ...graphChecks.checkUcTableFileParity({ ucIds }, existingUcFiles),
