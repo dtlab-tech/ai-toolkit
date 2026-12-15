@@ -134,6 +134,7 @@ return c.run(meta.name, featureDir, prefix, async () => {
   // redundant.
   const reqDir = `${featureDir}/req`
   const reqIndexPath = `${reqDir}/index.md`
+  const traceabilityPath = `${reqDir}/traceability.json`
 
   // Shared by every req/index.md table parser below — same section-finding/table-row algorithm
   // req-assembler.js's own findSectionRange/parseTableRows use, duplicated (not imported) since
@@ -150,7 +151,13 @@ return c.run(meta.name, featureDir, prefix, async () => {
     return { start, end }
   }
   function parseReqTableRows(lines, start, end) {
-    const tableLines = lines.slice(start, end).filter(l => l.trim().startsWith('|'))
+    // First table only: a second table in the same section (e.g. an AC mapping table) must not
+    // be merged in — mirrors req-assembler.js's firstTableLines.
+    const tableLines = []
+    for (const l of lines.slice(start, end)) {
+      if (l.trim().startsWith('|')) tableLines.push(l)
+      else if (tableLines.length) break
+    }
     if (tableLines.length < 2) return []
     return tableLines.slice(2).map(line =>
       line.split('|').map(c => c.trim()).filter((_, i, a) => i > 0 && i < a.length - 1))
@@ -224,8 +231,15 @@ return c.run(meta.name, featureDir, prefix, async () => {
     }).map(r => r.id)
   }
   function ucCrossReferences(indexContent, ucId) {
-    const relatedBRs = idsApplyingToUc(parseBusinessRulesTable(indexContent), ucId, 'appliesTo')
-    const relatedACs = idsApplyingToUc(parseAcTableRelatedUc(indexContent), ucId, 'relatedUc')
+    let brRows = parseBusinessRulesTable(indexContent), acRows = parseAcTableRelatedUc(indexContent)
+    if (c.exists(traceabilityPath)) { // the named JSON fields win over the Markdown tables
+      const t = c.json(traceabilityPath)
+      const refs = r => (r.allUcs ? 'All UCs' : r.appliesTo ? r.appliesTo.join(', ') : r.relatedUc.join(', '))
+      brRows = t.businessRules.map(r => ({ id: r.id, appliesTo: refs(r) }))
+      acRows = t.acceptanceCriteria.map(r => ({ id: r.id, relatedUc: refs(r) }))
+    }
+    const relatedBRs = idsApplyingToUc(brRows, ucId, 'appliesTo')
+    const relatedACs = idsApplyingToUc(acRows, ucId, 'relatedUc')
     return '\n\n**Related Business Rules:** ' + (relatedBRs.length ? relatedBRs.join(', ') : '—') +
       ' (see [index.md](../index.md#3-business-rules))\n\n**Related Acceptance Criteria:** ' +
       (relatedACs.length ? relatedACs.join(', ') : '—') + ' (see [index.md](../index.md#7-acceptance-criteria))\n'
@@ -270,6 +284,17 @@ return c.run(meta.name, featureDir, prefix, async () => {
       await writeSkeleton('Requirements', reqId,
         withTemplate(featurePath, 'req/index.md', 'gaia-requirements-index-template.md') + revisionSection(revisionFindings),
         9, reqIndexPath)
+    }
+
+    // 1b. Extract the traceability data (ACs, Business Rules, feature.md->Requirements AC mapping)
+    // into req/traceability.json — the source of truth from here on; the index.md tables are only
+    // a view regenerated from it at assembly. Written only when the skeleton was (re)generated or
+    // the file is missing, so a hand-edited traceability.json survives a resume.
+    if (regenSkeleton || !c.exists(traceabilityPath)) {
+      const res = c.command(['run-asset', 'scripts/req-traceability.js', '--project', c.root,
+        '--', reqIndexPath], [0, 2])
+      if (res.exitCode !== 0) throw new Error('Requirements traceability extraction failed: ' + res.stderr)
+      c.writeOutput(traceabilityPath, res.stdout)
     }
 
     // 2. Structural self-consistency pre-check (req-skeleton-check.js, same

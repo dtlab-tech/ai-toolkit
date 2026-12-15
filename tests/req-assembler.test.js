@@ -2,7 +2,7 @@
 
 const fs = require('fs')
 const path = require('path')
-const { loadRequirements, parseUseCaseIndexTable, AssemblyError, findSectionRange, parseTableHeader } =
+const { loadRequirements, parseUseCaseIndexTable, AssemblyError, findSectionRange, parseTableHeader, parseAcTable, parseTableRows } =
   require('../src/claude/scripts/req-assembler')
 
 const FIXTURE = path.join(__dirname, 'fixtures', 'ftr-021-req')
@@ -91,5 +91,30 @@ describe('parseTableHeader()', () => {
     const header = parseTableHeader(lines, start, end)
     expect(header).toEqual(['ID', 'Criterion', 'Related UC'])
     expect(header).not.toContain('---')
+  })
+})
+
+describe('first-table-only parsing (a second table in the same section is ignored)', () => {
+  const content = [
+    '## 7. Acceptance Criteria', '',
+    '| ID | Criterion | Related UC | Priority |', '|---|---|---|---|',
+    '| AC-01 | x | UC-01 | Must |', '| AC-02 | y | All UCs | Should |', '',
+    '> **Legend:** columns.', '',
+    '| feature.md AC | Requirements AC |', '|---|---|',
+    '| AC-06 | AC-26 |', '',
+    '## 8. Dependencies', '',
+  ].join('\n')
+
+  test('parseAcTable returns only the AC table rows', () => {
+    expect(parseAcTable(content)).toEqual([
+      { id: 'AC-01', criterion: 'x', relatedUc: 'UC-01', priority: 'Must' },
+      { id: 'AC-02', criterion: 'y', relatedUc: 'All UCs', priority: 'Should' },
+    ])
+  })
+
+  test('parseTableHeader returns the first table header', () => {
+    const { start, end, lines } = findSectionRange(content, 7)
+    expect(parseTableHeader(lines, start, end)).toEqual(['ID', 'Criterion', 'Related UC', 'Priority'])
+    expect(parseTableRows(lines, start, end)).toHaveLength(2)
   })
 })
