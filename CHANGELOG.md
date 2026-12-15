@@ -1,4 +1,15 @@
 ## 0.1.4 (2026-07-21)
+## [0.29.3](https://github.com/dtlab-tech/ai-toolkit/compare/v0.29.2...v0.29.3) (2026-12-15)
+
+
+### Bug Fixes
+
+* **work-breakdown:** a chat reply is never saved as a task detail, and a blocking finding gets one repair round ([42ad8fd](https://github.com/dtlab-tech/ai-toolkit/commit/42ad8fda0dc1847dd2200d846a0d424d7e9a697b))
+* **work-breakdown:** a tagged fence or an alternative marker no longer drops a task's verification commands ([0ef7ff8](https://github.com/dtlab-tech/ai-toolkit/commit/0ef7ff8544f7eb4fe8c2c576f6582bc5d2cc9baf))
+* **work-breakdown:** INFRA acceptance criteria, task detail guard with repair, tolerant verification parsing ([8490617](https://github.com/dtlab-tech/ai-toolkit/commit/8490617d72f741b9f4ac764a5be5b8dca4b86af3))
+* **work-breakdown:** INFRA acceptance criteria, task detail guard with repair, tolerant verification parsing ([2dc3248](https://github.com/dtlab-tech/ai-toolkit/commit/2dc3248c7e24786acbe6f64d2a453e2e51aada5c))
+* **work-breakdown:** the INFRA phase may carry acceptance criteria ([40b2427](https://github.com/dtlab-tech/ai-toolkit/commit/40b24271af420715a98148454fdc293878723d64))
+
 ## [0.29.2](https://github.com/dtlab-tech/ai-toolkit/compare/v0.29.1...v0.29.2) (2026-11-16)
 
 
