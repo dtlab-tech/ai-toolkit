@@ -1,4 +1,12 @@
 ## 0.1.4 (2026-07-21)
+## [0.29.4](https://github.com/dtlab-tech/ai-toolkit/compare/v0.29.3...v0.29.4) (2026-12-15)
+
+
+### Bug Fixes
+
+* **requirements:** traceability in req/traceability.json; a second table no longer breaks the AC check ([0e30fb8](https://github.com/dtlab-tech/ai-toolkit/commit/0e30fb8520b9e79ca5d7ffd0880cc69dc0cf3979))
+* **requirements:** traceability in req/traceability.json; a second table no longer breaks the AC check ([61c764b](https://github.com/dtlab-tech/ai-toolkit/commit/61c764bda8b7d5ef958b6794452f66f2703adadb))
+
 ## [0.29.3](https://github.com/dtlab-tech/ai-toolkit/compare/v0.29.2...v0.29.3) (2026-12-15)
 
 
